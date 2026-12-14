@@ -1,0 +1,41 @@
+name: ansible-practice-users
+services:
+  keygen:
+    build: ./docker/server
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        if [ ! -f /keys/id_ed25519 ]; then
+          ssh-keygen -q -t ed25519 -N '' -f /keys/id_ed25519
+        fi
+        cp /keys/id_ed25519.pub /public/id_ed25519.pub
+        chmod 644 /public/id_ed25519.pub
+    volumes:
+      - private_keys:/keys
+      - public_keys:/public
+  web1:
+    build: ./docker/server
+    hostname: web1
+    depends_on:
+      keygen:
+        condition: service_completed_successfully
+    volumes:
+      - public_keys:/public:ro
+    healthcheck:
+      test: [CMD-SHELL, 'ssh-keyscan -T 2 127.0.0.1 >/dev/null 2>&1']
+      interval: 3s
+      timeout: 4s
+      retries: 20
+  controller:
+    build: ./docker/controller
+    working_dir: /work
+    depends_on:
+      web1:
+        condition: service_healthy
+    volumes:
+      - .:/work:ro
+      - private_keys:/keys:ro
+volumes:
+  private_keys:
+  public_keys:
